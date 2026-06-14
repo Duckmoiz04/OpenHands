@@ -460,6 +460,17 @@ async def create_workspace_link(request: Request, link_data: JiraLinkCreate):
 
 @jira_integration_router.get('/callback')
 async def jira_callback(request: Request, code: str, state: str):
+    # Validate OAuth authorization code format to prevent SSRF
+    # OAuth codes are typically alphanumeric with some special chars, max ~256 chars
+    if not code or len(code) > 512 or not re.match(r'^[a-zA-Z0-9_\-\.]+$', code):
+        raise HTTPException(
+            status_code=400, detail='Invalid authorization code format'
+        )
+
+    # Validate state parameter format (UUID)
+    if not state or not re.match(r'^[a-f0-9\-]{36}$', state):
+        raise HTTPException(status_code=400, detail='Invalid state parameter format')
+
     integration_session_json = redis_client.get(state)
     if not integration_session_json:
         raise HTTPException(
